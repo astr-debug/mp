@@ -701,7 +701,7 @@ function celebrate(w,isHost){if(WIN_SHOWN===w.name)return;WIN_SHOWN=w.name;sfx('
 }
 /* ---------- render ---------- */
 const VIP=n=>['андрей','елена'].includes(String(n||'').trim().toLowerCase().replace(/ё/g,'е'));
-function bonus(pi){const p=S&&S.players[pi];if(!p||p.out||!VIP(p.name)||S.winner!=null)return;p.money+=500;if(p.money>=0)p.creditor=null;addFx('gain',p.pos,500);save();render()}
+function bonus(pi){const p=S&&S.players[pi];if(!p||p.out||!VIP(p.name)||S.winner!=null)return;p.money+=500;if(p.money>=0)p.creditor=null;save();render()}
 function turnUI(){const p=P();
  let status='',btn='';
  if(S.winner!=null){status=`🏆 ${esc(S.players[S.winner].name)} побеждает в Ленаполии!`;btn=`<button class="btn" data-a="new">Новая игра</button>`}
@@ -1004,7 +1004,7 @@ function renderClient(hadPrompt){const el=$('client');
   if(a==='bankrupt'){modal(`<div class="mh" style="background:#c62828">Банкротство?</div><div class="mb"><p>Ты выбываешь из игры.</p><div class="btns"><button class="btn bad" id="bk">Да</button><button class="btn sec" onclick="closeM()">Отмена</button></div></div>`);$('bk').onclick=()=>{closeM();csend({t:'act',a})};return}
   if(a==='new')return;if(a==='debt'){const [x,i]=b.dataset.v.split(':');csend({t:'prop',a:x,i:+i});return}csend({t:'act',a})});
  el.querySelectorAll('[data-c]').forEach(r=>r.onclick=()=>openProp(+r.dataset.c,(a,i)=>{csend({t:'prop',a,i});closeM()}));
- if($('cbonus'))$('cbonus').onclick=()=>csend({t:'bonus'});
+ if($('cbonus'))$('cbonus').onclick=()=>{csend({t:'bonus'});try{actx();sfx('coin')}catch(e){}toast('+500 Ł 🤫')};
  if($('ctrade'))$('ctrade').onclick=()=>{T={to:null};window.SUBMIT_TRADE=(from,to,g,t,gm,tm)=>csend({t:'trade',to,g,tt:t,gm,tm});drawTrade()};
  $('crules').onclick=openRules;$('csnd').onclick=toggleSnd;
  if(CL.lastMoney!=null&&me.money!==CL.lastMoney){const dv=me.money-CL.lastMoney,mel=el.querySelector('.me .money');if(mel){const t=document.createElement('div');t.className='fxtxt small '+(dv>0?'plus':'minus');t.textContent=(dv>0?'+':'−')+M(Math.abs(dv));const r=mel.getBoundingClientRect();t.style.left=(r.left+scrollX+r.width/2)+'px';t.style.top=(r.top+scrollY+r.height)+'px';document.body.appendChild(t);setTimeout(()=>t.remove(),1600);mel.classList.add('bump')}sfx(dv>0?'coin':'pay')}
