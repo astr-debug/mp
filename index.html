@@ -914,18 +914,22 @@ function sendLobby(){const pl=NET.lobby.map(x=>({name:x.name,token:x.token,color
 function onHostMsg(cid,m){if(!m||typeof m!=='object')return;NET.cids.add(cid);const wasOff=!NET.seen[cid]||Date.now()-NET.seen[cid]>25000;NET.seen[cid]=Date.now();
  if(m.t==='ping'){if(wasOff&&S)render();return}
  if(m.t==='hello'||m.t==='join'){
-  if(S&&S.net){const pid=S.keys.indexOf(m.key);if(pid>=0){for(const k in NET.who)if(NET.who[k]===pid)delete NET.who[k];NET.who[cid]=pid;render()}else NET.tx.send(cid,{t:'started'});return}
+  if(S&&S.net){const pid=S.keys.indexOf(m.key);if(pid>=0){for(const k in NET.who)if(NET.who[k]===pid)delete NET.who[k];NET.who[cid]=pid;render()}else NET.tx.send(cid,{t:'started',seats:seatList()});return}
   if(S)return;
   let l=NET.lobby.find(x=>x.key===m.key);
   if(m.t==='join'){if(!l){if(NET.lobby.length>=8){NET.tx.send(cid,{t:'full'});return}l={key:String(m.key).slice(0,40)};NET.lobby.push(l)}
    l.name=String(m.name||'').trim().slice(0,14)||'Игрок';l.token=TOKENS.includes(m.token)?m.token:TOKENS[0];const tk=NET.lobby.filter(x=>x!==l).map(x=>x.color);l.color=firstFree(tk,COLORS.includes(m.color)?m.color:null)}
   if(l)l.cid=cid;renderLobby();sendLobby();return}
+ if(m.t==='claim'){if(!S||!S.net)return;const i=+m.pid,q=S.players[i];
+  if(!q||q.out||S.phoneHost&&i===S.localPid||netOnline(i)||!m.key){NET.tx.send(cid,{t:'started',seats:seatList(),err:q&&netOnline(i)?q.name+' сейчас на связи с другого телефона':'Не получилось, выбери ещё раз'});return}
+  S.keys[i]=String(m.key).slice(0,40);for(const k in NET.who)if(NET.who[k]===i)delete NET.who[k];NET.who[cid]=i;save();render();pushState();toast(q.name+' вернулся(-ась) в игру с телефона');return}
  const pid=NET.who[cid];if(pid==null||!S||S.winner!=null&&m.t!=='answer')return;
  if(m.t==='act'){if(pid!==S.cur)return;const F={roll,again:rollAgain,end:endTurn,buy,decline,payjail:payJail,card:useCard,bankrupt}[m.a];F&&F()}
  else if(m.t==='prop'){if(['build','sell','mort','unmort'].includes(m.a))doProp(m.a,+m.i,true,pid)}
  else if(m.t==='answer')answer(pid,m.id,m.v);
  else if(m.t==='trade'){if(pid===S.cur)proposeTrade(pid,+m.to,m.g,m.tt,m.gm,m.tm)}
 }
+function seatList(){return S.players.map((q,i)=>({i,name:q.name,token:q.token,color:q.color,on:netOnline(i)||!!(S.phoneHost&&i===S.localPid),out:!!q.out})).filter(x=>!x.out)}
 let pushT=null,pushLast=0;
 function pushState(){if(NET.mode!=='host'||!NET.tx||!S||!S.net)return;const now=Date.now();if(now-pushLast<150){if(!pushT)pushT=setTimeout(()=>{pushT=null;pushState()},160-(now-pushLast));return}pushLast=now;
  const snap=JSON.parse(JSON.stringify(S));delete snap.keys;snap.log=snap.log.slice(0,15);
@@ -946,18 +950,19 @@ async function clientStart(room){CL.room=room;$('setup').style.display='none';$(
    if(st==='open')CL.tx.send({t:'hello',key:CL.key});
    CL.status=st==='open'?'waiting':st;renderClient()},mq)};
  go(useMq);
- let n=0;setInterval(()=>{if(!CL.tx)return;if(!CL.lobby&&!CL.state&&!CL.started){CL.tx.send({t:'hello',key:CL.key});n++;if(n===5&&CL.status==='waiting'){CL.status='nohost';renderClient()}}else CL.tx.send({t:'ping'})},3000);
+ let n=0;setInterval(()=>{if(!CL.tx)return;if(!CL.lobby&&!CL.state&&!CL.started){CL.tx.send({t:'hello',key:CL.key});n++;if(n===5&&CL.status==='waiting'){CL.status='nohost';renderClient()}}else if(CL.started&&!CL.state)CL.tx.send({t:'hello',key:CL.key});else CL.tx.send({t:'ping'})},3000);
  document.addEventListener('visibilitychange',()=>{if(!document.hidden&&CL.tx){CL.tx.check();CL.tx.send({t:'hello',key:CL.key})}});
 }
 function onClientMsg(m){if(!m)return;
  if(m.t==='lobby'){CL.lobby=m;CL.state=null;CL.status='open';renderClient()}
- else if(m.t==='started'){CL.started=true;CL.state=null;renderClient()}
+ else if(m.t==='started'){if(CL.state)return;CL.started=true;CL.seats=m.seats||null;CL.err=m.err||'';renderClient()}
  else if(m.t==='full'){toast('Комната заполнена');}
  else if(m.t==='state'){const hadPrompt=CL.state&&CL.state.prompt&&CL.state.prompt.id;CL.state=m;CL.pid=m.you;if(!CL.local){S=m.S;busy=m.busy}renderClient(hadPrompt)}}
 const csend=m=>CL.tx&&CL.tx.send(m);
 function renderClient(hadPrompt){const el=$('client');
  if(!CL.state){
-  if(CL.started){el.innerHTML=`<div class="logo" style="font-family:Lobster;color:#e2479b;font-size:48px;text-align:center;margin:20px 0">Ленаполия</div><div class="box"><p>Игра уже началась без этого телефона. Если ты игрок — открой ссылку с того же телефона, с которого входил(а).</p></div>`;return}
+  if(CL.started){const se=CL.seats;el.innerHTML=`<div class="logo" style="font-family:Lobster;color:#e2479b;font-size:48px;text-align:center;margin:20px 0">Ленаполия</div><div class="box">${se?`<h3>Игра уже идёт. Кто ты?</h3><p style="font-size:14px">Нажми на себя, чтобы вернуться в игру с этого телефона.</p>${CL.err?`<div class="netwarn">${esc(CL.err)}</div>`:''}${se.map(x=>`<button class="lob seat" data-seat="${x.i}" ${x.on?'disabled':''} style="border-left:6px solid ${x.color};width:100%;text-align:left;cursor:pointer;font:inherit;font-size:17px;color:${x.on?'#a99cc9':'#fff'};background:rgba(255,255,255,${x.on?.03:.08});opacity:${x.on?.7:1}"><span style="font-size:24px">${x.token}</span>${esc(x.name)}${x.on?' <small>(уже на связи)</small>':''}</button>`).join('')}<p style="font-size:13px;color:#7a3d60">Если твоё имя серое — подожди полминуты: старый телефон ещё считается подключённым.</p>`:`<p>Игра уже началась без этого телефона. Если ты игрок — открой ссылку с того же телефона, с которого входил(а).</p>`}</div>`;
+   el.querySelectorAll('[data-seat]').forEach(b=>b.onclick=()=>{const x=se.find(y=>y.i===+b.dataset.seat);if(!x||!confirm('Ты — '+x.name+'?'))return;CL.err='';csend({t:'claim',key:CL.key,pid:x.i})});return}
   const st={loading:'Загружаем игру…',broker:'Подключаемся к серверу связи…',connecting:'Соединяемся с ноутбуком…',waiting:'Ждём ответ от ноутбука…',closed:'Связь потерялась, переподключаемся…',nohost:'Ноутбук не отвечает. Проверь, что на нём открыта комната '+CL.room+' и страница не закрыта. Попробуй отсканировать QR заново.',neterr:'Нет связи с сервером. Проверь интернет на телефоне.'}[CL.status]||'';
   const lb=CL.lobby;let name='',tok=null,col=null;try{name=localStorage.getItem('lp-name')||'';tok=localStorage.getItem('lp-tok');col=localStorage.getItem('lp-col')}catch(e){}
   const meI=lb?lb.me:-1;const me=meI>=0?lb.players[meI]:null;if(me){name=me.name;tok=me.token;col=me.color}
