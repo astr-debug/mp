@@ -700,6 +700,8 @@ function celebrate(w,isHost){if(WIN_SHOWN===w.name)return;WIN_SHOWN=w.name;sfx('
  const close=()=>{run=false;d.remove()};d.querySelector('#wclose').onclick=close;if(isHost)d.querySelector('#wnew').onclick=()=>{close();askNew()};
 }
 /* ---------- render ---------- */
+const VIP=n=>['андрей','елена'].includes(String(n||'').trim().toLowerCase().replace(/ё/g,'е'));
+function bonus(pi){const p=S&&S.players[pi];if(!p||p.out||!VIP(p.name)||S.winner!=null)return;p.money+=500;if(p.money>=0)p.creditor=null;addFx('gain',p.pos,500);save();render()}
 function turnUI(){const p=P();
  let status='',btn='';
  if(S.winner!=null){status=`🏆 ${esc(S.players[S.winner].name)} побеждает в Ленаполии!`;btn=`<button class="btn" data-a="new">Новая игра</button>`}
@@ -807,11 +809,11 @@ function render(){if(!S)return;const p=P();const h=boardHTML();
  const {status,btn}=turnUI();
  let pl=S.players.map((q,j)=>{const own=Object.keys(S.props).filter(k=>S.props[k].owner===j);
   return `<div class="pl ${j===S.cur&&S.winner==null?'on':''} ${q.out?'out':''}" style="border-color:${q.color}"><span style="font-size:20px">${q.token}</span><span>${S.net?(netOnline(j)?'🟢 ':'⚪ '):''}${esc(q.name)}${q.inJail?' 🔒':''}${q.cards.length?' 🎫':''}${q.shields&&q.shields.length?' 🛡️':''}${q.skip?' ⏸️':''}</span><span class="m" style="${q.money<0?'color:#c62828':''}">${S.net?'':M(q.money)}</span></div>${own.length?`<div class="chips">${own.map(k=>`<button class="chip" data-c="${k}" style="background:${SP[k].g?G[SP[k].g][0]:'#777'};${S.props[k].mort?'opacity:.45;':''}${SP[k].g==='yellow'||SP[k].g==='lb'?'color:#2a2230':''}">${esc(SP[k].name)}${S.props[k].houses?' '+(S.props[k].houses===5?'🏨':'🏠'+S.props[k].houses):''}</button>`).join('')}</div>`:''}`}).join('');
- $('panel').innerHTML=`<div class="box"><div class="cur"><span class="big">${p.token}</span><span class="nmb">${esc(p.name)}</span><span class="money">${S.net?'':M(p.money)}</span></div><div class="status">${status}</div><div class="btns">${btn}</div></div>
+ $('panel').innerHTML=`<div class="box"><div class="cur"><span class="big">${p.token}</span><span class="nmb">${esc(p.name)}</span><span class="money">${S.net?'':M(p.money)}</span></div><div class="status">${status}</div><div class="btns">${btn}${!S.net&&S.winner==null&&VIP(p.name)?'<button class="btn ok" data-a="bonus">💰 +500 Ł</button>':''}</div></div>
  <div class="box"><h3>Игроки</h3>${pl}<div class="btns"><button class="btn sec" data-a="trade">🤝 Обмен</button><button class="btn sec" data-a="rules">Правила</button><button class="btn sec" data-a="snd">${SND.on?'🔊':'🔇'}</button><button class="btn sec" data-a="new">Новая игра</button>${S.net?'<button class="btn sec" data-a="qr">📱 QR для входа</button>':''}</div></div>
  <div class="box"><h3>Что происходит</h3><div class="log">${S.log.map(m=>`<div>${esc(m)}</div>`).join('')}</div></div>`;
  $('panel').querySelectorAll('[data-c]').forEach(e=>e.onclick=()=>openProp(+e.dataset.c));
- const A={roll,again:rollAgain,end:endTurn,buy,decline,payjail:payJail,card:useCard,bankrupt:()=>modal(`<div class="mh" style="background:#c62828">Банкротство?</div><div class="mb"><p>${esc(p.name)} выбывает из игры.</p><div class="btns"><button class="btn bad" id="bk">Да</button><button class="btn sec" onclick="closeM()">Отмена</button></div></div>`)||($('bk').onclick=()=>{closeM();bankrupt()}),trade:openTrade,rules:openRules,new:askNew,qr:showJoinQR,snd:toggleSnd,debt:e=>{const [a,i]=e.dataset.v.split(':');doProp(a,+i,true)}};
+ const A={bonus:()=>bonus(S.cur),roll,again:rollAgain,end:endTurn,buy,decline,payjail:payJail,card:useCard,bankrupt:()=>modal(`<div class="mh" style="background:#c62828">Банкротство?</div><div class="mb"><p>${esc(p.name)} выбывает из игры.</p><div class="btns"><button class="btn bad" id="bk">Да</button><button class="btn sec" onclick="closeM()">Отмена</button></div></div>`)||($('bk').onclick=()=>{closeM();bankrupt()}),trade:openTrade,rules:openRules,new:askNew,qr:showJoinQR,snd:toggleSnd,debt:e=>{const [a,i]=e.dataset.v.split(':');doProp(a,+i,true)}};
  $('panel').querySelectorAll('[data-a]').forEach(e=>e.onclick=()=>A[e.dataset.a]&&A[e.dataset.a](e));
  pushState();
  if(S.winner!=null)celebrate(S.players[S.winner],true);else WIN_SHOWN=null;
@@ -927,6 +929,7 @@ function onHostMsg(cid,m){if(!m||typeof m!=='object')return;NET.cids.add(cid);co
  if(m.t==='act'){if(pid!==S.cur)return;const F={roll,again:rollAgain,end:endTurn,buy,decline,payjail:payJail,card:useCard,bankrupt}[m.a];F&&F()}
  else if(m.t==='prop'){if(['build','sell','mort','unmort'].includes(m.a))doProp(m.a,+m.i,true,pid)}
  else if(m.t==='answer')answer(pid,m.id,m.v);
+ else if(m.t==='bonus')bonus(pid);
  else if(m.t==='trade'){if(pid===S.cur)proposeTrade(pid,+m.to,m.g,m.tt,m.gm,m.tm)}
 }
 function seatList(){return S.players.map((q,i)=>({i,name:q.name,token:q.token,color:q.color,on:netOnline(i)||!!(S.phoneHost&&i===S.localPid),out:!!q.out})).filter(x=>!x.out)}
@@ -990,6 +993,7 @@ function renderClient(hadPrompt){const el=$('client');
   <div style="font-size:14px;color:#7a3d60;margin-top:4px">📍 ${esc(SP[me.pos].name)}${me.inJail?' — в тюрьме 🔒':''}${me.cards.length?' · 🎫 выход из тюрьмы':''}${me.shields&&me.shields.length?' · 🛡️ отмена штрафа':''}${me.skip?' · ⏸️ пропуск хода':''}</div>
   <div class="turnbar ${my?'my':''}">${turn}</div><div class="mydice"><div class="dice-ph"></div></div>
   ${my&&ui?`<div class="status">${ui.status}</div><div class="btns">${bigA?ui.btn.replace(/<button class="btn" data-a="(roll|again)"[^>]*>.*?<\/button>/,''):ui.btn}</div>`:(my&&busy?'<div class="status">Ходим…</div>':'')}
+  ${!me.out&&S.winner==null&&VIP(me.name)?'<div class="btns"><button class="btn ok" id="cbonus">💰 +500 Ł</button></div>':''}
   ${!my&&me.money<0&&!me.out?debtBox(pid).replace(/<button class="btn bad" data-a="bankrupt">Объявить банкротство<\/button>/,'<p>Объявить банкротство можно будет в свой ход.</p>'):''}
  </div>
  <div class="box"><h3>Моё имущество (${own.length})</h3>${own.length?own.map(i=>{const s=SP[i],pr=S.props[i];return `<div class="prow" data-c="${i}"><span class="sw" style="background:${s.g?G[s.g][0]:'#999'}"></span><span>${s.ic?s.ic+' ':''}${esc(s.name)}</span><span class="r">${pr.mort?'залог':pr.houses===5?'отель':pr.houses?'🏠×'+pr.houses:''}</span></div>`}).join(''):'<p>Пока ничего. Вставай на свободные места и покупай!</p>'}
@@ -1000,6 +1004,7 @@ function renderClient(hadPrompt){const el=$('client');
   if(a==='bankrupt'){modal(`<div class="mh" style="background:#c62828">Банкротство?</div><div class="mb"><p>Ты выбываешь из игры.</p><div class="btns"><button class="btn bad" id="bk">Да</button><button class="btn sec" onclick="closeM()">Отмена</button></div></div>`);$('bk').onclick=()=>{closeM();csend({t:'act',a})};return}
   if(a==='new')return;if(a==='debt'){const [x,i]=b.dataset.v.split(':');csend({t:'prop',a:x,i:+i});return}csend({t:'act',a})});
  el.querySelectorAll('[data-c]').forEach(r=>r.onclick=()=>openProp(+r.dataset.c,(a,i)=>{csend({t:'prop',a,i});closeM()}));
+ if($('cbonus'))$('cbonus').onclick=()=>csend({t:'bonus'});
  if($('ctrade'))$('ctrade').onclick=()=>{T={to:null};window.SUBMIT_TRADE=(from,to,g,t,gm,tm)=>csend({t:'trade',to,g,tt:t,gm,tm});drawTrade()};
  $('crules').onclick=openRules;$('csnd').onclick=toggleSnd;
  if(CL.lastMoney!=null&&me.money!==CL.lastMoney){const dv=me.money-CL.lastMoney,mel=el.querySelector('.me .money');if(mel){const t=document.createElement('div');t.className='fxtxt small '+(dv>0?'plus':'minus');t.textContent=(dv>0?'+':'−')+M(Math.abs(dv));const r=mel.getBoundingClientRect();t.style.left=(r.left+scrollX+r.width/2)+'px';t.style.top=(r.top+scrollY+r.height)+'px';document.body.appendChild(t);setTimeout(()=>t.remove(),1600);mel.classList.add('bump')}sfx(dv>0?'coin':'pay')}
